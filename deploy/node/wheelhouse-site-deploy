@@ -46,6 +46,10 @@ case ${1:-} in
     exec 9>/run/wheelhouse-site-deploy.lock
     flock -n 9 || die "another deploy is running on this node"
     k3s ctr images ls -q | grep -qx "docker.io/library/$image:$tag" || die "image $image:$tag is not on the node; import it first"
+    # Pin it, or kubelet's image GC deletes it whenever the pods are not running (e.g. evicted
+    # under disk pressure) and, with no registry to pull from, they never come back.
+    k3s ctr images label "docker.io/library/$image:$tag" io.cri-containerd.pinned=pinned >/dev/null
+    k3s crictl inspecti "docker.io/library/$image:$tag" | grep -q '"pinned": true' || die "could not pin $image:$tag"
     manifest=$(cat)
     # Only this site's namespace: refuse anything that names another one, or any cluster-wide kind
     # other than its own Namespace.
